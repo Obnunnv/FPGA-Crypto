@@ -23,7 +23,7 @@ module ascon_diffusion(
     wire [63:0] x4_r7, x4_r41;
     
     rotr64 #(.ROT(19)) r0a (x0, x0_r19);
-    rotr64 #(.ROT(18)) r0b (x0, x0_r28);
+    rotr64 #(.ROT(28)) r0b (x0, x0_r28);
     
     rotr64 #(.ROT(61)) r1a (x1, x1_r61);
     rotr64 #(.ROT(39)) r1b (x1, x1_r39);
