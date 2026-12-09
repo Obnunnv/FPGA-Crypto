@@ -14,8 +14,8 @@ module ascon_linear(
    wire [63:0] x3_r10, x3_r17;
    wire [63:0] x4_r7, x4_r41;
    
-   rotr64 #(.ROT(19)) r0a (.data_in(x0), .data_out(x0_r19));
-   rotr64 #(.ROT(28)) r0b (.data_in(x0), .data_out(x0_r28));
+    rotr64 #(.ROT(19)) r0a (.data_in(x0), .data_out(x0_r19));
+    rotr64 #(.ROT(28)) r0b (.data_in(x0), .data_out(x0_r28));
 
     rotr64 #(.ROT(61)) r1a (.data_in(x1), .data_out(x1_r61));
     rotr64 #(.ROT(39)) r1b (.data_in(x1), .data_out(x1_r39));
