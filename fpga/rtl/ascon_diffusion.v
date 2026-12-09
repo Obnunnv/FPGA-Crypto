@@ -1,3 +1,7 @@
+/*
+
+Not used
+
 `timescale 1ns / 1ps
 
 
@@ -45,3 +49,5 @@ module ascon_diffusion(
     
     assign state_out = {y0, y1, y2, y3, y4};
 endmodule
+
+*/
