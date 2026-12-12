@@ -50,7 +50,7 @@ ascon_round round_unit (
     .y4(round_y4)
 );
 
-assign constant_index = round_counter + (ROUNDS == 6 ? 4'd6 : 4'd0);
+    assign constant_index = round_counter + (12 - ROUNDS);
 
 always @(*) begin
     case (constant_index)
