@@ -69,17 +69,20 @@ module ascon_encrypt(
 
     always @(*) begin
         padded_block = 128'b0;
-        encrypted_block = {
-            rate_ciphertext[63:0],
-            rate_ciphertext[127:64]
-        };
 
         for (i = 0; i < 16; i = i + 1) begin
             if (i < plaintext_length)
                 padded_block[i*8 +: 8] = plaintext_block[i*8 +: 8];
             else if (i == plaintext_length)
                 padded_block[i*8 +: 8] = 8'h01;
+        end
 
+        encrypted_block = {
+            rate_ciphertext[127:64],
+            rate_ciphertext[63:0]
+        };
+
+        for (i = 0; i < 16; i = i + 1) begin
             if (i >= plaintext_length)
                 encrypted_block[i*8 +: 8] = 8'b0;
         end
@@ -143,8 +146,8 @@ module ascon_encrypt(
                         end
                         else begin
                             ciphertext_block <= {
-                                rate_ciphertext[63:0],
-                                rate_ciphertext[127:64]
+                                rate_ciphertext[127:64],
+                                rate_ciphertext[63:0]
                             };
 
                             ciphertext_valid <= 1'b1;
@@ -187,4 +190,3 @@ module ascon_encrypt(
     end
 
 endmodule
-
