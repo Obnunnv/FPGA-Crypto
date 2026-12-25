@@ -1,20 +1,18 @@
+```verilog
 `timescale 1ns / 1ps
 
 module ascon_encrypt(
     input wire clk,
     input wire reset,
     input wire start,
-
     input wire [319:0] state_in,
     input wire [127:0] plaintext_block,
     input wire plaintext_valid,
     input wire plaintext_last,
     input wire [4:0] plaintext_length,
-
     output reg [127:0] ciphertext_block,
     output reg ciphertext_valid,
     output reg [4:0] ciphertext_length,
-
     output reg [319:0] state_out,
     output reg plaintext_ready,
     output reg busy,
@@ -33,13 +31,29 @@ module ascon_encrypt(
     wire perm_done;
     wire [319:0] perm_state_out;
 
+    wire [127:0] rate_plaintext;
+    wire [127:0] rate_padded;
+    wire [127:0] rate_ciphertext;
+
+    integer i;
+
     localparam IDLE       = 3'd0;
     localparam WAIT_BLOCK = 3'd1;
     localparam START_PERM = 3'd2;
     localparam WAIT_BUSY  = 3'd3;
     localparam WAIT_DONE  = 3'd4;
 
-    integer i;
+    assign rate_plaintext = {
+        plaintext_block[63:0],
+        plaintext_block[127:64]
+    };
+
+    assign rate_padded = {
+        padded_block[63:0],
+        padded_block[127:64]
+    };
+
+    assign rate_ciphertext = state_reg[319:192] ^ rate_plaintext;
 
     ascon_permutation #(
         .ROUNDS(8)
@@ -55,17 +69,17 @@ module ascon_encrypt(
 
     always @(*) begin
         padded_block = 128'b0;
+        encrypted_block = {
+            rate_ciphertext[63:0],
+            rate_ciphertext[127:64]
+        };
 
         for (i = 0; i < 16; i = i + 1) begin
             if (i < plaintext_length)
                 padded_block[i*8 +: 8] = plaintext_block[i*8 +: 8];
             else if (i == plaintext_length)
                 padded_block[i*8 +: 8] = 8'h01;
-        end
 
-        encrypted_block = state_reg[319:192] ^ padded_block;
-
-        for (i = 0; i < 16; i = i + 1) begin
             if (i >= plaintext_length)
                 encrypted_block[i*8 +: 8] = 8'b0;
         end
@@ -111,7 +125,7 @@ module ascon_encrypt(
 
                         if (plaintext_last) begin
                             state_reg <= {
-                                state_reg[319:192] ^ padded_block,
+                                state_reg[319:192] ^ rate_padded,
                                 state_reg[191:0]
                             };
 
@@ -119,7 +133,7 @@ module ascon_encrypt(
                             ciphertext_valid <= 1'b1;
 
                             state_out <= {
-                                state_reg[319:192] ^ padded_block,
+                                state_reg[319:192] ^ rate_padded,
                                 state_reg[191:0]
                             };
 
@@ -128,11 +142,15 @@ module ascon_encrypt(
                             encrypt_state <= IDLE;
                         end
                         else begin
-                            ciphertext_block <= state_reg[319:192] ^ plaintext_block;
+                            ciphertext_block <= {
+                                rate_ciphertext[63:0],
+                                rate_ciphertext[127:64]
+                            };
+
                             ciphertext_valid <= 1'b1;
 
                             perm_input <= {
-                                state_reg[319:192] ^ plaintext_block,
+                                rate_ciphertext,
                                 state_reg[191:0]
                             };
 
@@ -169,3 +187,4 @@ module ascon_encrypt(
     end
 
 endmodule
+```
