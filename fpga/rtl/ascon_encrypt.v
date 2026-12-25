@@ -1,4 +1,4 @@
-```verilog
+
 `timescale 1ns / 1ps
 
 module ascon_encrypt(
@@ -187,4 +187,4 @@ module ascon_encrypt(
     end
 
 endmodule
-```
+
