@@ -89,9 +89,16 @@ module spi_fifo_bridge_tb;
         send_byte(8'h69);
         send_byte(8'hF0);
 
+        #5;
         cs_n = 1;
 
         #100;
+        $display("Final FIFO write pointer: %0d", uut.fifo.wr_bin);
+        $display("Write pointer: %0d", uut.fifo.wr_bin);
+        $display("Read pointer: %0d", uut.fifo.rd_bin);
+        $display("FIFO empty: %b", fifo_empty);
+        $display("FIFO full: %b", fifo_full);
+        $display("Overflow: %b", overflow);
 
         read_byte(8'hA5);
         read_byte(8'h3C);
@@ -107,5 +114,35 @@ module spi_fifo_bridge_tb;
 
         $finish;
     end
+    
+    always @(posedge sclk) begin
+    if (!cs_n)
+        $display("SPI rising edge: time=%0t bit_count=%0d rx_valid=%b rx_data=%02h",
+                 $time, uut.spi.bit_count, uut.spi_rx_valid, uut.spi_rx_data);
+end
+
+always @(negedge sclk) begin
+    if (!cs_n) begin
+        $display("Before update: time=%0t valid=%b data=%02h wr_en=%b wr_bin=%0d",
+                 $time, uut.spi_rx_valid, uut.spi_rx_data,
+                 uut.fifo.wr_en, uut.fifo.wr_bin);
+
+        #1;
+
+        $display("After update:  time=%0t wr_bin=%0d",
+                 $time, uut.fifo.wr_bin);
+    end
+end
+
+
+always @(posedge uut.fifo_wr_clk) begin
+    $display("FIFO write clock: time=%0t reset=%b wr_en=%b full=%b wr_bin=%0d wr_bin_next=%0d",
+             $time,
+             reset,
+             uut.fifo.wr_en,
+             uut.fifo.full,
+             uut.fifo.wr_bin,
+             uut.fifo.wr_bin_next);
+end
 
 endmodule
