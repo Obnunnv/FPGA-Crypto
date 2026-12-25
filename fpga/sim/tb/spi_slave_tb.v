@@ -1,50 +1,95 @@
+
 `timescale 1ns / 1ps
 
-module spi_slave(
-    input wire sclk,
-    input wire cs_n,
-    input wire mosi,
-    output wire miso,
-    input wire [7:0] tx_data,
-    output reg [7:0] rx_data,
-    output reg rx_valid
-);
+module spi_slave_tb;
 
-    reg [7:0] rx_shift;
-    reg [7:0] tx_shift;
-    reg [2:0] bit_count;
+    reg sclk;
+    reg cs_n;
+    reg mosi;
+    reg [7:0] tx_data;
 
-    assign miso = cs_n ? 1'b0 : tx_shift[7];
+    wire miso;
+    wire [7:0] rx_data;
+    wire rx_valid;
 
-    always @(posedge sclk or posedge cs_n) begin
-        if (cs_n) begin
-            rx_shift <= 0;
-            rx_data <= 0;
-            bit_count <= 0;
-            rx_valid <= 0;
-        end else begin
-            rx_valid <= 0;
-            rx_shift <= {rx_shift[6:0], mosi};
+    reg [7:0] tx_received_1;
+    reg [7:0] tx_received_2;
+    reg [7:0] rx_received_1;
+    reg [7:0] rx_received_2;
 
-            if (bit_count == 3'd7) begin
-                rx_data <= {rx_shift[6:0], mosi};
-                rx_valid <= 1;
-                bit_count <= 0;
-            end else begin
-                bit_count <= bit_count + 1'b1;
+    integer i;
+
+    spi_slave uut (
+        .sclk(sclk),
+        .cs_n(cs_n),
+        .mosi(mosi),
+        .miso(miso),
+        .tx_data(tx_data),
+        .rx_data(rx_data),
+        .rx_valid(rx_valid)
+    );
+
+    initial begin
+        sclk = 0;
+        cs_n = 1;
+        mosi = 0;
+        tx_data = 8'hA5;
+
+        #20;
+        cs_n = 0;
+        #5;
+
+        for (i = 7; i >= 0; i = i - 1) begin
+            mosi = (8'h3C >> i) & 1;
+            tx_received_1[i] = miso;
+
+            #5;
+            sclk = 1;
+            #1;
+
+            if (i == 0) begin
+                rx_received_1 = rx_data;
+                tx_data = 8'h69;
             end
-        end
-    end
 
-    always @(negedge sclk or posedge cs_n) begin
-        if (cs_n) begin
-            tx_shift <= tx_data;
-        end else begin
-            if (bit_count == 0)
-                tx_shift <= tx_data;
-            else
-                tx_shift <= {tx_shift[6:0], 1'b0};
+            #4;
+            sclk = 0;
+            #5;
         end
+
+        for (i = 7; i >= 0; i = i - 1) begin
+            mosi = (8'hF0 >> i) & 1;
+            tx_received_2[i] = miso;
+
+            #5;
+            sclk = 1;
+            #1;
+
+            if (i == 0)
+                rx_received_2 = rx_data;
+
+            #4;
+            sclk = 0;
+            #5;
+        end
+
+        cs_n = 1;
+
+        $display("First received:  %02h", rx_received_1);
+        $display("Second received: %02h", rx_received_2);
+        $display("First transmitted:  %02h", tx_received_1);
+        $display("Second transmitted: %02h", tx_received_2);
+
+        if (rx_received_1 == 8'h3C &&
+            rx_received_2 == 8'hF0 &&
+            tx_received_1 == 8'hA5 &&
+            tx_received_2 == 8'h69)
+            $display("MULTI-BYTE SPI TEST PASSED");
+        else
+            $display("MULTI-BYTE SPI TEST FAILED");
+
+        #20;
+        $finish;
     end
 
 endmodule
