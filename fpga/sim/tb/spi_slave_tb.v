@@ -11,7 +11,11 @@ module spi_slave_tb;
     wire [7:0] rx_data;
     wire rx_valid;
 
-    reg [7:0] tx_received;
+    reg [7:0] tx_received_1;
+    reg [7:0] tx_received_2;
+    reg [7:0] rx_received_1;
+    reg [7:0] rx_received_2;
+
     integer i;
 
     spi_slave uut (
@@ -29,33 +33,59 @@ module spi_slave_tb;
         cs_n = 1;
         mosi = 0;
         tx_data = 8'hA5;
-        tx_received = 0;
 
         #20;
         cs_n = 0;
-        #10;
+        #5;
 
         for (i = 7; i >= 0; i = i - 1) begin
             mosi = (8'h3C >> i) & 1;
-            tx_received[i] = miso;
+            tx_received_1[i] = miso;
 
             #5;
             sclk = 1;
-            #5;
+            #1;
+
+            if (i == 0)
+                rx_received_1 = rx_data;
+
+            #4;
             sclk = 0;
             #5;
         end
 
-        #5;
+        tx_data = 8'h69;
 
-        $display("Received MOSI: %02h", rx_data);
-        $display("Transmitted MISO: %02h", tx_received);
-        $display("RX Valid: %b", rx_valid);
+        for (i = 7; i >= 0; i = i - 1) begin
+            mosi = (8'hF0 >> i) & 1;
+            tx_received_2[i] = miso;
 
-        if (rx_data == 8'h3C && tx_received == 8'hA5 && rx_valid)
-            $display("SPI TEST PASSED");
+            #5;
+            sclk = 1;
+            #1;
+
+            if (i == 0)
+                rx_received_2 = rx_data;
+
+            #4;
+            sclk = 0;
+            #5;
+        end
+
+        cs_n = 1;
+
+        $display("First received:  %02h", rx_received_1);
+        $display("Second received: %02h", rx_received_2);
+        $display("First transmitted:  %02h", tx_received_1);
+        $display("Second transmitted: %02h", tx_received_2);
+
+        if (rx_received_1 == 8'h3C &&
+            rx_received_2 == 8'hF0 &&
+            tx_received_1 == 8'hA5 &&
+            tx_received_2 == 8'h69)
+            $display("MULTI-BYTE SPI TEST PASSED");
         else
-            $display("SPI TEST FAILED");
+            $display("MULTI-BYTE SPI TEST FAILED");
 
         #20;
         $finish;
