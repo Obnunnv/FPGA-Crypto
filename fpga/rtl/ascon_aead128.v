@@ -183,7 +183,9 @@ module ascon_aead128(
                 end
 
                 AD_WAIT_BUSY: begin
-                    if (ad_busy || ad_done)
+                    if (ad_done)
+                        state <= ENC_START;
+                    else if (ad_busy)
                         state <= AD_WAIT_DONE;
                 end
 
