@@ -79,7 +79,7 @@ module ascon_aead128(
     assign ciphertext_block = internal_ciphertext;
     assign ciphertext_valid = internal_ciphertext_valid;
     assign ciphertext_length = internal_ciphertext_length;
-    
+
     ascon_initialize initialize (
         .clk(clk),
         .reset(reset),
@@ -183,7 +183,7 @@ module ascon_aead128(
                 end
 
                 AD_WAIT_BUSY: begin
-                    if (ad_busy)
+                    if (ad_busy || ad_done)
                         state <= AD_WAIT_DONE;
                 end
 
