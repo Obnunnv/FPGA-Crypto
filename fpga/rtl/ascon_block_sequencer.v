@@ -1,4 +1,3 @@
-```verilog
 `timescale 1ns / 1ps
 
 module ascon_block_sequencer #(
@@ -190,4 +189,3 @@ module ascon_block_sequencer #(
     end
 
 endmodule
-```
