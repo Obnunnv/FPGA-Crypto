@@ -135,7 +135,7 @@ module ascon_block_sequencer_tb;
         if (pt_count != 1)
             $fatal(1, "Incorrect plaintext block count");
 
-        if (engine_ad_block !== 128'h00000000000000000000000000CCBBAA)
+        if (engine_ad_block !== 128'h00000000000000000000000001CCBBAA)
             $fatal(1, "AD block generation mismatch");
 
         if (engine_plaintext_block !== 128'h0000000000000000000000005544332211)
