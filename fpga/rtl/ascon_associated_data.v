@@ -65,7 +65,7 @@ module ascon_associated_data(
                         busy <= 1;
 
                         if (ad_empty) begin
-                            state_out <= state_in ^ 320'd1;
+                            state_out <= state_in ^ {256'd0, 64'h8000000000000000};
                             busy <= 0;
                             done <= 1;
                             state <= IDLE;
@@ -98,7 +98,7 @@ module ascon_associated_data(
                 WAIT_DONE: begin
                     if (perm_done) begin
                         if (ad_last_reg) begin
-                            state_out <= perm_state_out ^ 320'd1;
+                            state_out <= perm_state_out ^ {256'd0, 64'h8000000000000000};
                             busy <= 0;
                             done <= 1;
                             state <= IDLE;
