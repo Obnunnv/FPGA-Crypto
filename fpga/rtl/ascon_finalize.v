@@ -36,6 +36,10 @@ module ascon_finalize(
         end
     endfunction
 
+    localparam IDLE = 3'd0;
+    localparam WAIT_BUSY = 3'd1;
+    localparam WAIT_DONE = 3'd2;
+
     reg [2:0] state;
     reg [319:0] perm_input;
     reg [127:0] key_reg;
@@ -47,10 +51,6 @@ module ascon_finalize(
     wire perm_done;
 
     assign key_le = reverse_word_bytes(key);
-
-    localparam IDLE = 3'd0;
-    localparam WAIT_BUSY = 3'd1;
-    localparam WAIT_DONE = 3'd2;
 
     ascon_permutation #(
         .ROUNDS(12)
@@ -85,8 +85,8 @@ module ascon_finalize(
 
                         perm_input <= {
                             state_in[319:192],
-                            state_in[191:128] ^ key_le[63:0],
-                            state_in[127:64] ^ key_le[127:64],
+                            state_in[191:128] ^ key_le[127:64],
+                            state_in[127:64] ^ key_le[63:0],
                             state_in[63:0]
                         };
 
@@ -94,8 +94,8 @@ module ascon_finalize(
                         $display("FINAL KEY INTERNAL: %h", key_le);
                         $display("FINAL PERM INPUT: %h", {
                             state_in[319:192],
-                            state_in[191:128] ^ key_le[63:0],
-                            state_in[127:64] ^ key_le[127:64],
+                            state_in[191:128] ^ key_le[127:64],
+                            state_in[127:64] ^ key_le[63:0],
                             state_in[63:0]
                         });
 
