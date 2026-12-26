@@ -1,4 +1,3 @@
-
 `timescale 1ns / 1ps
 
 module ascon_encrypt(
@@ -78,9 +77,10 @@ module ascon_encrypt(
         end
 
         encrypted_block = {
-    rate_ciphertext[63:0],
-    rate_ciphertext[127:64]
-};
+            rate_ciphertext[63:0],
+            rate_ciphertext[127:64]
+        };
+
         for (i = 0; i < 16; i = i + 1) begin
             if (i >= plaintext_length)
                 encrypted_block[i*8 +: 8] = 8'b0;
@@ -115,6 +115,8 @@ module ascon_encrypt(
                         busy <= 1'b1;
                         done <= 1'b0;
                         encrypt_state <= WAIT_BLOCK;
+
+                        $display("ENCRYPT INPUT STATE: %h", state_in);
                     end
                 end
 
@@ -139,15 +141,22 @@ module ascon_encrypt(
                                 state_reg[191:0]
                             };
 
+                            $display("PLAINTEXT LENGTH: %d", plaintext_length);
+                            $display("PADDED BLOCK:     %h", padded_block);
+                            $display("PRE-FINAL STATE:  %h", {
+                                state_reg[319:192] ^ rate_padded,
+                                state_reg[191:0]
+                            });
+
                             busy <= 1'b0;
                             done <= 1'b1;
                             encrypt_state <= IDLE;
                         end
                         else begin
                             ciphertext_block <= {
-    rate_ciphertext[63:0],
-    rate_ciphertext[127:64]
-};
+                                rate_ciphertext[63:0],
+                                rate_ciphertext[127:64]
+                            };
 
                             ciphertext_valid <= 1'b1;
 
