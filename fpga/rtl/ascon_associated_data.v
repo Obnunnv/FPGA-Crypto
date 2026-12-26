@@ -68,6 +68,7 @@ module ascon_associated_data(
                             state_out <= state_in ^ 320'd1;
                             busy <= 0;
                             done <= 1;
+                            state <= IDLE;
                         end else begin
                             state_reg <= state_in;
                             state <= WAIT_BLOCK;
@@ -111,6 +112,7 @@ module ascon_associated_data(
                 default: begin
                     state <= IDLE;
                     busy <= 0;
+                    done <= 0;
                 end
 
             endcase
