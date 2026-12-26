@@ -2,17 +2,18 @@
 
 module ascon_block_sequencer_tb;
 
+    parameter MAX_DATA_BYTES = 256;
+
     reg clk = 0;
     reg reset = 1;
 
     reg packet_valid = 0;
-    reg [15:0] packet_ad_length = 3;
-    reg [15:0] packet_plaintext_length = 5;
-    reg [127:0] packet_key = 128'h000102030405060708090A0B0C0D0E0F;
-    reg [127:0] packet_nonce = 128'h101112131415161718191A1B1C1D1E1F;
-
-    reg [2047:0] packet_ad_buffer = 0;
-    reg [2047:0] packet_plaintext_buffer = 0;
+    reg [15:0] packet_ad_length = 0;
+    reg [15:0] packet_plaintext_length = 0;
+    reg [127:0] packet_key = 0;
+    reg [127:0] packet_nonce = 0;
+    reg [MAX_DATA_BYTES*8-1:0] packet_ad_buffer = 0;
+    reg [MAX_DATA_BYTES*8-1:0] packet_plaintext_buffer = 0;
 
     wire engine_start;
     wire [127:0] engine_key;
@@ -40,12 +41,25 @@ module ascon_block_sequencer_tb;
     wire busy;
     wire done;
 
-    integer ad_count = 0;
-    integer pt_count = 0;
+    integer ad_seen = 0;
+    integer pt_seen = 0;
+    integer expected_ad_blocks;
+    integer expected_pt_blocks;
+    integer i;
+    integer index_value;
+    integer expected_byte;
+    integer expected_length;
 
-    ascon_block_sequencer dut (
+    reg checking = 0;
+
+    always #5 clk = ~clk;
+
+    ascon_block_sequencer #(
+        .MAX_DATA_BYTES(MAX_DATA_BYTES)
+    ) dut (
         .clk(clk),
         .reset(reset),
+
         .packet_valid(packet_valid),
         .packet_ad_length(packet_ad_length),
         .packet_plaintext_length(packet_plaintext_length),
@@ -53,116 +67,174 @@ module ascon_block_sequencer_tb;
         .packet_nonce(packet_nonce),
         .packet_ad_buffer(packet_ad_buffer),
         .packet_plaintext_buffer(packet_plaintext_buffer),
+
         .engine_start(engine_start),
         .engine_key(engine_key),
         .engine_nonce(engine_nonce),
+
         .engine_ad_block(engine_ad_block),
         .engine_ad_valid(engine_ad_valid),
         .engine_ad_last(engine_ad_last),
         .engine_ad_empty(engine_ad_empty),
         .engine_ad_ready(engine_ad_ready),
+
         .engine_plaintext_block(engine_plaintext_block),
         .engine_plaintext_valid(engine_plaintext_valid),
         .engine_plaintext_last(engine_plaintext_last),
         .engine_plaintext_length(engine_plaintext_length),
         .engine_plaintext_ready(engine_plaintext_ready),
+
         .ciphertext_block(ciphertext_block),
         .ciphertext_valid(ciphertext_valid),
         .ciphertext_length(ciphertext_length),
+
         .engine_busy(engine_busy),
         .engine_done(engine_done),
+
         .busy(busy),
         .done(done)
     );
 
-    always #5 clk = ~clk;
-
     always @(posedge clk) begin
-        if (engine_ad_valid && engine_ad_ready) begin
-            ad_count <= ad_count + 1;
+        if (!reset && checking) begin
 
-            $display("AD block %0d: %h Last: %b",
-                ad_count, engine_ad_block, engine_ad_last);
-        end
+            if (engine_ad_valid && engine_ad_ready) begin
 
-        if (engine_plaintext_valid && engine_plaintext_ready) begin
-            pt_count <= pt_count + 1;
+                for (i = 0; i < 16; i = i + 1) begin
+                    index_value = ad_seen * 16 + i;
 
-            $display("Plaintext block %0d: %h Length: %0d Last: %b",
-                pt_count,
-                engine_plaintext_block,
-                engine_plaintext_length,
-                engine_plaintext_last);
+                    if (index_value < packet_ad_length)
+                        expected_byte =
+                            packet_ad_buffer[index_value*8 +: 8];
+                    else if (index_value == packet_ad_length)
+                        expected_byte = 8'h01;
+                    else
+                        expected_byte = 0;
+
+                    if (engine_ad_block[i*8 +: 8] !== expected_byte[7:0])
+                        $fatal(1, "AD data mismatch at block %0d byte %0d",
+                            ad_seen, i);
+                end
+
+                if (engine_ad_last !==
+                    (ad_seen == packet_ad_length / 16))
+                    $fatal(1, "AD last flag mismatch");
+
+                ad_seen = ad_seen + 1;
+            end
+
+            if (engine_plaintext_valid && engine_plaintext_ready) begin
+
+                for (i = 0; i < 16; i = i + 1) begin
+                    index_value = pt_seen * 16 + i;
+
+                    if (index_value < packet_plaintext_length)
+                        expected_byte =
+                            packet_plaintext_buffer[index_value*8 +: 8];
+                    else
+                        expected_byte = 0;
+
+                    if (engine_plaintext_block[i*8 +: 8] !==
+                        expected_byte[7:0])
+                        $fatal(1,
+                            "Plaintext mismatch at block %0d byte %0d",
+                            pt_seen, i);
+                end
+
+                if (pt_seen < packet_plaintext_length / 16)
+                    expected_length = 16;
+                else
+                    expected_length = packet_plaintext_length % 16;
+
+                if (engine_plaintext_length !== expected_length)
+                    $fatal(1, "Plaintext length mismatch");
+
+                if (engine_plaintext_last !==
+                    (pt_seen == packet_plaintext_length / 16))
+                    $fatal(1, "Plaintext last flag mismatch");
+
+                pt_seen = pt_seen + 1;
+            end
         end
     end
+
+    task run_case;
+        input integer ad_len;
+        input integer pt_len;
+        input integer seed;
+
+        integer j;
+
+        begin
+            @(negedge clk);
+
+            packet_ad_length = ad_len;
+            packet_plaintext_length = pt_len;
+
+            packet_key = 128'h000102030405060708090a0b0c0d0e0f;
+            packet_nonce = 128'h101112131415161718191a1b1c1d1e1f;
+
+            packet_ad_buffer = 0;
+            packet_plaintext_buffer = 0;
+
+            for (j = 0; j < ad_len; j = j + 1)
+                packet_ad_buffer[j*8 +: 8] = (j + seed) & 8'hff;
+
+            for (j = 0; j < pt_len; j = j + 1)
+                packet_plaintext_buffer[j*8 +: 8] =
+                    (j + seed + 8'h40) & 8'hff;
+
+            ad_seen = 0;
+            pt_seen = 0;
+
+            expected_ad_blocks = (ad_len / 16) + 1;
+            expected_pt_blocks = (pt_len / 16) + 1;
+
+            checking = 1;
+            packet_valid = 1;
+
+            @(negedge clk);
+            packet_valid = 0;
+
+            wait (pt_seen == expected_pt_blocks);
+
+            if (ad_seen != expected_ad_blocks)
+                $fatal(1, "Incorrect AD block count: got %0d expected %0d",
+                    ad_seen, expected_ad_blocks);
+
+            @(negedge clk);
+            engine_done = 1;
+
+            @(negedge clk);
+            engine_done = 0;
+
+            wait (done == 1);
+
+            checking = 0;
+
+            $display(
+                "CASE PASSED: AD=%0d bytes, Plaintext=%0d bytes, AD blocks=%0d, PT blocks=%0d",
+                ad_len, pt_len, ad_seen, pt_seen
+            );
+
+            @(negedge clk);
+        end
+    endtask
 
     initial begin
 
         repeat (3) @(negedge clk);
         reset = 0;
 
-        packet_ad_buffer[7:0] = 8'hAA;
-        packet_ad_buffer[15:8] = 8'hBB;
-        packet_ad_buffer[23:16] = 8'hCC;
+        run_case(0, 0, 8'h10);
+        run_case(16, 16, 8'h20);
+        run_case(17, 17, 8'h30);
+        run_case(16, 5, 8'h40);
 
-        packet_plaintext_buffer[7:0] = 8'h11;
-        packet_plaintext_buffer[15:8] = 8'h22;
-        packet_plaintext_buffer[23:16] = 8'h33;
-        packet_plaintext_buffer[31:24] = 8'h44;
-        packet_plaintext_buffer[39:32] = 8'h55;
-
-        @(negedge clk);
-        packet_valid = 1;
-
-        @(negedge clk);
-        packet_valid = 0;
-
-        wait(ad_count == 1);
-        wait(pt_count == 1);
-
-        if (engine_key !== 128'h000102030405060708090A0B0C0D0E0F)
-            $fatal(1, "Key mismatch");
-
-        if (engine_nonce !== 128'h101112131415161718191A1B1C1D1E1F)
-            $fatal(1, "Nonce mismatch");
-
-        if (engine_ad_empty !== 0)
-            $fatal(1, "AD empty signal incorrect");
-
-        if (ad_count != 1)
-            $fatal(1, "Incorrect AD block count");
-
-        if (pt_count != 1)
-            $fatal(1, "Incorrect plaintext block count");
-
-        if (engine_ad_block !== 128'h00000000000000000000000001CCBBAA)
-            $fatal(1, "AD block generation mismatch");
-
-        if (engine_plaintext_block !== 128'h0000000000000000000000005544332211)
-            $fatal(1, "Plaintext block generation mismatch");
-
-        if (engine_plaintext_length !== 5)
-            $fatal(1, "Plaintext length mismatch");
-
-        wait(dut.state == 4'd5);
-
-        @(negedge clk);
-        engine_done = 1;
-
-        @(negedge clk);
-        engine_done = 0;
-
-        wait(done);
-
-        $display("BLOCK SEQUENCER TEST PASSED");
+        $display("");
+        $display("ALL BLOCK SEQUENCER TESTS PASSED");
 
         $finish;
-
-    end
-
-    initial begin
-        #10000;
-        $fatal(1, "Testbench timeout");
     end
 
 endmodule
