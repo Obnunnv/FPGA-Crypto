@@ -1,43 +1,122 @@
-initial begin
 
-    repeat (3) @(negedge clk);
-    reset = 0;
+`timescale 1ns / 1ps
 
-    send_byte(8'hA5);
-    send_byte(8'h5A);
-    send_byte(8'h01);
+module ascon_packet_engine_tb;
 
-    send_byte(8'h00);
-    send_byte(8'h00);
+    reg clk = 0;
+    reg reset = 1;
 
-    send_byte(8'h00);
-    send_byte(8'h00);
+    reg fifo_empty = 1;
+    reg [7:0] fifo_data = 0;
+    wire fifo_rd_en;
 
-    for (i = 0; i < 16; i = i + 1)
-        send_byte(i);
+    wire [127:0] ciphertext_block;
+    wire ciphertext_valid;
+    wire [4:0] ciphertext_length;
 
-    for (i = 0; i < 16; i = i + 1)
-        send_byte(i + 8'h10);
+    wire [127:0] tag;
 
-    @(negedge clk);
-    fifo_empty = 1;
+    wire busy;
+    wire done;
+    wire packet_error;
 
-    wait (busy == 1);
-    wait (done == 1);
+    integer ciphertext_count = 0;
+    integer timeout_count = 0;
 
-    captured_tag = tag;
+    reg [127:0] captured_ciphertext = 0;
+    reg [127:0] captured_tag = 0;
 
-    if (packet_error)
-        $fatal(1, "Packet parser reported an error");
+    always #5 clk = ~clk;
 
-    if (ciphertext_count != 0)
-        $fatal(1, "Unexpected ciphertext output");
+    ascon_packet_engine dut (
+        .clk(clk),
+        .reset(reset),
 
-    if (captured_tag !== 128'h4F9C278211BEC9316BF68F46EE8B2EC6)
-        $fatal(1, "NIST KAT 1 TAG MISMATCH: %h", captured_tag);
+        .fifo_empty(fifo_empty),
+        .fifo_data(fifo_data),
+        .fifo_rd_en(fifo_rd_en),
 
-    $display("NIST KAT 1 PASSED");
-    $display("Authentication tag: %h", captured_tag);
+        .ciphertext_block(ciphertext_block),
+        .ciphertext_valid(ciphertext_valid),
+        .ciphertext_length(ciphertext_length),
 
-    $finish;
-end
+        .tag(tag),
+
+        .busy(busy),
+        .done(done),
+        .packet_error(packet_error)
+    );
+
+    always @(posedge clk) begin
+        if (ciphertext_valid && ciphertext_length != 0) begin
+            ciphertext_count <= ciphertext_count + 1;
+            captured_ciphertext <= ciphertext_block;
+        end
+    end
+
+    task send_byte;
+        input [7:0] value;
+        begin
+            @(negedge clk);
+            fifo_data = value;
+            fifo_empty = 0;
+            @(posedge clk);
+        end
+    endtask
+
+    integer i;
+
+    initial begin
+
+        repeat (3) @(negedge clk);
+        reset = 0;
+
+        send_byte(8'hA5);
+        send_byte(8'h5A);
+        send_byte(8'h01);
+
+        send_byte(8'h00);
+        send_byte(8'h00);
+
+        send_byte(8'h00);
+        send_byte(8'h00);
+
+        for (i = 0; i < 16; i = i + 1)
+            send_byte(i);
+
+        for (i = 0; i < 16; i = i + 1)
+            send_byte(i + 8'h10);
+
+        @(negedge clk);
+        fifo_empty = 1;
+
+        wait (busy == 1);
+
+        while (done == 0 && timeout_count < 5000) begin
+            @(posedge clk);
+            timeout_count = timeout_count + 1;
+        end
+
+        if (timeout_count >= 5000)
+            $fatal(1, "AEAD operation timed out");
+
+        captured_tag = tag;
+
+        if (packet_error)
+            $fatal(1, "Packet parser reported an error");
+
+        if (ciphertext_count != 0)
+            $fatal(1, "Unexpected ciphertext output");
+
+        if (captured_tag !== 128'h4F9C278211BEC9316BF68F46EE8B2EC6)
+            $fatal(1, "NIST KAT 1 TAG MISMATCH: %h", captured_tag);
+
+        $display("");
+        $display("NIST KAT 1 PASSED");
+        $display("Ciphertext length: 0");
+        $display("Authentication tag: %h", captured_tag);
+
+        $finish;
+    end
+
+endmodule
