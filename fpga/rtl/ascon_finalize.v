@@ -90,6 +90,15 @@ module ascon_finalize(
                             state_in[63:0]
                         };
 
+                        $display("FINAL INPUT STATE: %h", state_in);
+                        $display("FINAL KEY INTERNAL: %h", key_le);
+                        $display("FINAL PERM INPUT: %h", {
+                            state_in[319:192],
+                            state_in[191:128] ^ key_le[127:64],
+                            state_in[127:64] ^ key_le[63:0],
+                            state_in[63:0]
+                        });
+
                         perm_start <= 1;
                         busy <= 1;
                         done <= 0;
@@ -104,6 +113,14 @@ module ascon_finalize(
 
                 WAIT_DONE: begin
                     if (perm_done) begin
+                        $display("FINAL P12 OUTPUT: %h", perm_state_out);
+                        $display("RAW TAG: %h",
+                            perm_state_out[127:0] ^ key_reg);
+                        $display("FINAL TAG: %h",
+                            reverse_word_bytes(
+                                perm_state_out[127:0] ^ key_reg
+                            ));
+
                         state_out <= perm_state_out;
                         tag <= reverse_word_bytes(
                             perm_state_out[127:0] ^ key_reg
