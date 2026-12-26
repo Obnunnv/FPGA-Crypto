@@ -48,16 +48,14 @@ module ascon_command_parser_tb;
     always #5 clk = ~clk;
 
     task send_byte;
-        input [7:0] value;
-        begin
-            @(negedge clk);
-            fifo_data = value;
-            fifo_empty = 0;
-            @(negedge clk);
-            while (!fifo_rd_en)
-                @(negedge clk);
-        end
-    endtask
+    input [7:0] value;
+    begin
+        @(negedge clk);
+        fifo_data = value;
+        fifo_empty = 0;
+        @(posedge clk);
+    end
+endtask
 
     task finish_packet;
         begin
