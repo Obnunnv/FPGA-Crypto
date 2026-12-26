@@ -12,14 +12,41 @@ module ascon_finalize(
     output reg done
 );
 
+    function [127:0] reverse_word_bytes;
+        input [127:0] data;
+        begin
+            reverse_word_bytes = {
+                data[71:64],
+                data[79:72],
+                data[87:80],
+                data[95:88],
+                data[103:96],
+                data[111:104],
+                data[119:112],
+                data[127:120],
+                data[7:0],
+                data[15:8],
+                data[23:16],
+                data[31:24],
+                data[39:32],
+                data[47:40],
+                data[55:48],
+                data[63:56]
+            };
+        end
+    endfunction
+
     reg [2:0] state;
     reg [319:0] perm_input;
     reg [127:0] key_reg;
     reg perm_start;
 
+    wire [127:0] key_le;
     wire [319:0] perm_state_out;
     wire perm_busy;
     wire perm_done;
+
+    assign key_le = reverse_word_bytes(key);
 
     localparam IDLE = 3'd0;
     localparam WAIT_BUSY = 3'd1;
@@ -54,12 +81,12 @@ module ascon_finalize(
 
                 IDLE: begin
                     if (start) begin
-                        key_reg <= key;
+                        key_reg <= key_le;
 
                         perm_input <= {
                             state_in[319:192],
-                            state_in[191:128] ^ key[127:64],
-                            state_in[127:64] ^ key[63:0],
+                            state_in[191:128] ^ key_le[127:64],
+                            state_in[127:64] ^ key_le[63:0],
                             state_in[63:0]
                         };
 
@@ -71,15 +98,17 @@ module ascon_finalize(
                 end
 
                 WAIT_BUSY: begin
-                    if (perm_busy) begin
+                    if (perm_busy)
                         state <= WAIT_DONE;
-                    end
                 end
 
                 WAIT_DONE: begin
                     if (perm_done) begin
                         state_out <= perm_state_out;
-                        tag <= perm_state_out[127:0] ^ key_reg;
+                        tag <= reverse_word_bytes(
+                            perm_state_out[127:0] ^ key_reg
+                        );
+
                         busy <= 0;
                         done <= 1;
                         state <= IDLE;
