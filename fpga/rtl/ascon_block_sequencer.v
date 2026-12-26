@@ -1,3 +1,4 @@
+```verilog
 `timescale 1ns / 1ps
 
 module ascon_block_sequencer #(
@@ -164,7 +165,9 @@ module ascon_block_sequencer #(
                 end
 
                 SEND_PLAINTEXT: begin
-                    if (engine_plaintext_ready) begin
+                    if (engine_done) begin
+                        state <= WAIT_DONE;
+                    end else if (engine_plaintext_ready) begin
                         if (engine_plaintext_last)
                             state <= WAIT_DONE;
                         else
@@ -187,3 +190,4 @@ module ascon_block_sequencer #(
     end
 
 endmodule
+```
