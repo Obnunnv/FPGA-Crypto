@@ -11,7 +11,7 @@ module ascon_permutation_tb;
     wire busy;
     wire done;
 
-    // Instantiate the permutation
+  
     ascon_permutation #(
         .ROUNDS(12)
     ) dut (
@@ -24,7 +24,7 @@ module ascon_permutation_tb;
         .done(done)
     );
 
-    // Generate a 10 ns clock
+
     always #5 clk = ~clk;
 
     initial begin
@@ -40,17 +40,17 @@ module ascon_permutation_tb;
             64'h0000000000000001
         };
 
-        // Reset controller
+    
         #20;
         reset = 0;
 
-        // Start permutation
+   
         #10;
         start = 1;
         #10;
         start = 0;
 
-        // Wait for completion
+
         wait(done);
 
         #1;
@@ -62,7 +62,6 @@ module ascon_permutation_tb;
         $finish;
     end
 
-    // Prevent simulation from running indefinitely
     initial begin
         #1000;
         $display("ERROR: Simulation timed out.");
