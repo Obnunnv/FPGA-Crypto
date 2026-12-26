@@ -1,103 +1,54 @@
 # Project Status
 
-**Last updated:** 2026-12-25
+Last updated: 2026-12-25
 
-## Summary
+## Current milestone: packet engine multi-block simulation passed
 
-The project has progressed from individual Ascon permutation components to the main AEAD processing stages and a simulated SPI receive path. The current focus is moving from isolated modules toward packet parsing and complete transaction integration.
+The complete packet-processing and cryptographic chain has passed a multi-block simulation against the expected ciphertext and authentication tag.
 
-The RTL has meaningful simulation coverage, but the complete ESP32-to-FPGA encryption path has not yet been demonstrated. Cryptographic correctness is not yet established against official NIST known-answer vectors.
+### Implemented and tested
 
-## Hardware and tools
+- Ascon permutation, including p12 and p8 use.
+- Initialization, associated-data processing, encryption, and finalization modules.
+- Packet command parser.
+- Block sequencer, including partial and exact-block boundary handling.
+- Integrated `ascon_aead128` wrapper.
+- Integrated `ascon_packet_engine`.
+- SPI Mode 0 slave: basic single-byte and multi-byte tests passed.
+- Asynchronous FIFO: basic independent-clock write/read test passed.
+- SPI-to-FIFO receive bridge: basic test passed.
+- Packet engine synthesis completed successfully.
 
-| Item | Status |
-|---|---|
-| Basys 3 recognized by Vivado | Confirmed |
-| Vivado project/toolchain | Set up; Vivado 2026.2 |
-| ESP32-WROOM-32 target | Selected; firmware integration pending |
-| SPI Mode 0 receiver | Implemented and simulated |
-| Asynchronous receive FIFO | Implemented and basic-tested |
-| SPI-to-FIFO bridge | Implemented and multi-byte simulated |
-| FPGA pin and timing constraints | Further work required |
-| On-board end-to-end test | Not yet completed |
+### Latest integration test
 
-## RTL implementation status
+Input:
+- AD length: 3 bytes
+- Plaintext length: 18 bytes
+- Key: `00..0F`
+- Nonce: `10..1F`
 
-| Component | Status | Verification notes |
-|---|---|---|
-| 64-bit rotate-right | Implemented | Used by diffusion layer |
-| Ascon S-box | Implemented | Tested against the implemented Boolean equations |
-| Round constant addition | Implemented | Constant placement checked in simulation |
-| Linear diffusion | Implemented | Simulated |
-| Ascon round | Implemented | Combines the round transformations |
-| p12 / p8 / p6 permutation controller | Implemented | All three configurations simulated; official vector comparison still needed |
-| Initialization | Implemented | Simulation completes and returns the expected state shape; no independent KAT comparison yet |
-| Associated data | Implemented | Empty-AD assertion passes; nonempty path completion tested |
-| Plaintext encryption | Implemented | Partial-block behavior and full-block completion tested; independent ciphertext comparison still needed |
-| Finalization | Implemented | Tag wiring relation tested; independent tag comparison still needed |
-| AEAD top-level wrapper | Drafted | Integration and handshake behavior need dedicated testing |
-| SPI slave | Implemented | One-byte and multi-byte loopback test passed |
-| Asynchronous FIFO | Implemented | Basic independent-clock write/read ordering test passed |
-| SPI FIFO bridge | Implemented | Four-byte receive test passed with inverted-SCLK FIFO write clock |
-| Command packet parser | Drafted | Dedicated compile and testbench verification pending |
-| AD/plaintext block sequencer | Not implemented | Required to feed correctly padded blocks to the AEAD modules |
-| Response FIFO / SPI transmitter | Not implemented | Required for reliable FPGA-to-ESP32 response |
-| ESP32 firmware | Not integrated | Packet generation and response handling pending |
+Output:
+- Ciphertext: `66D0D52BF401C6DC1C0AD4DACD1D94C4F3F1`
+- Tag: `7915AB4188784520AACC107FF4A82EC5`
 
-## Recent simulation results
+Both matched the expected reference values. The testbench printed `MULTI-BLOCK TEST PASSED`.
 
-### SPI slave
+### Important fix from this milestone
 
-The multi-byte SPI test received MOSI bytes `3C` and `F0`, and transmitted MISO bytes `A5` and `69`. The testbench reported `MULTI-BYTE SPI TEST PASSED`.
+The block sequencer could remain in `SEND_PLAINTEXT` after the AEAD engine had completed. It now checks `engine_done` as an alternate completion indication in that state, allowing it to proceed to `WAIT_DONE` and assert its own `done`.
 
-### Asynchronous FIFO
+The testbench's first ciphertext comparison was also corrected to match the packed byte ordering:
+`128'hC4941DCDDAD40A1CDCC601F42BD5D066`.
 
-The FIFO test wrote and read `A5`, `3C`, `69`, and `F0` in order using independent clocks. The testbench reported `ASYNC FIFO TEST PASSED`.
+### Not yet completed
 
-### SPI FIFO bridge
+- Full SPI receive-to-packet-engine integration.
+- FPGA-to-ESP32 response buffering/readback.
+- ESP32 firmware.
+- Physical wiring and hardware validation on Basys 3.
+- Full FIFO overflow/underflow and CDC/timing review.
+- Broader cryptographic and packet-boundary regression testing.
 
-The bridge test received and recovered four bytes in order: `A5`, `3C`, `69`, and `F0`. The final FIFO write pointer advanced to four, and the testbench reported `SPI FIFO BRIDGE TEST PASSED`.
+## Next immediate task
 
-### Ascon modules
-
-- p12, p8, and p6 permutation simulations completed.
-- Initialization simulation completed with `busy=0` and `done=1`.
-- Empty associated-data test matched its explicit expected state.
-- Nonempty associated-data and plaintext tests completed their transactions.
-- Finalization test confirmed the implemented tag output relation.
-
-These results establish module-level simulation progress. They do not establish full NIST conformance.
-
-## Current protocol direction
-
-The initial parser packet format uses:
-
-- Start marker: `A5 5A`
-- Command: `01` for encryption
-- 16-bit big-endian AD length
-- 16-bit big-endian plaintext length
-- 16-byte key
-- 16-byte nonce
-- AD bytes
-- Plaintext bytes
-
-The initial parser buffer limit is 256 bytes for each data field. The proposed response contains a status byte, a 16-bit ciphertext length, ciphertext bytes, and a 16-byte authentication tag.
-
-The packet format and parser are still subject to testing and revision.
-
-## Main outstanding work
-
-1. Verify the command parser with a dedicated testbench.
-2. Implement the AD/plaintext block sequencer, including padding and exact-multiple handling.
-3. Test the complete AEAD wrapper and all ready/valid handshakes.
-4. Compare ciphertext and tag outputs against official NIST SP 800-232 known-answer vectors.
-5. Implement response buffering and the SPI transmit path.
-6. Add and review Basys 3 pin, clock, and CDC constraints.
-7. Synthesize and implement the complete design.
-8. Perform on-board testing with the ESP32.
-
-## Current assessment
-
-**Stage:** RTL development and subsystem integration.
-
-The cryptographic processing stages and SPI receive subsystem are substantially drafted and have individual simulation results. The project is not yet at a verified end-to-end or hardware-demonstrated stage.
+Write the Verilog top-level module connecting the SPI receive bridge/FIFO to `ascon_packet_engine`, then create an SPI-level integration testbench.
