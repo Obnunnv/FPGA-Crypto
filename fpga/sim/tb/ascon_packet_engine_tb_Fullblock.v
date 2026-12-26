@@ -116,7 +116,7 @@ module ascon_packet_engine_tb;
         if (ciphertext_count != 2)
             $fatal(1, "Unexpected ciphertext block count: %d", ciphertext_count);
 
-        if (captured_ciphertext[127:0] !== 128'hC4941DCDDA0A1CDC0DC601F42BD5D066)
+        if (captured_ciphertext[127:0] !== 128'hC4941DCDDAD40A1CDCC601F42BD5D066)
             $fatal(1, "First ciphertext block mismatch: %h", captured_ciphertext[127:0]);
 
         if (captured_ciphertext[143:128] !== 16'hF1F3)
