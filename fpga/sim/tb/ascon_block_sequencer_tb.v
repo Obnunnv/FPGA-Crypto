@@ -187,7 +187,10 @@ module ascon_block_sequencer_tb;
             ad_seen = 0;
             pt_seen = 0;
 
-            expected_ad_blocks = (ad_len / 16) + 1;
+            if (ad_len == 0)
+                expected_ad_blocks = 0;
+            else
+                expected_ad_blocks = (ad_len / 16) + 1;
             expected_pt_blocks = (pt_len / 16) + 1;
 
             checking = 1;
