@@ -1,3 +1,4 @@
+
 `timescale 1ns / 1ps
 
 module spi_slave(
@@ -7,7 +8,8 @@ module spi_slave(
     output wire miso,
     input wire [7:0] tx_data,
     output reg [7:0] rx_data,
-    output reg rx_valid
+    output reg rx_valid,
+    output reg [15:0] tx_byte_index
 );
 
     reg [7:0] rx_shift;
@@ -22,6 +24,7 @@ module spi_slave(
             rx_data <= 0;
             bit_count <= 0;
             rx_valid <= 0;
+            tx_byte_index <= 0;
         end else begin
             rx_valid <= 0;
             rx_shift <= {rx_shift[6:0], mosi};
@@ -30,6 +33,7 @@ module spi_slave(
                 rx_data <= {rx_shift[6:0], mosi};
                 rx_valid <= 1;
                 bit_count <= 0;
+                tx_byte_index <= tx_byte_index + 1'b1;
             end else begin
                 bit_count <= bit_count + 1'b1;
             end
