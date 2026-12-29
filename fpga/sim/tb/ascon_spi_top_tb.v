@@ -11,27 +11,26 @@ module ascon_spi_top_tb;
     reg mosi = 0;
 
     wire miso;
+    reg [7:0] tx_data = 0;
 
     wire [127:0] ciphertext_block;
     wire ciphertext_valid;
     wire [4:0] ciphertext_length;
-
     wire [127:0] tag;
 
     wire busy;
     wire done;
     wire packet_error;
-
     wire fifo_full;
     wire overflow;
 
-    reg [7:0] tx_data = 0;
+    reg [127:0] captured_block0 = 0;
+    reg [127:0] captured_block1 = 0;
 
-    reg [127:0] captured_block0;
-    reg [127:0] captured_block1;
+    reg [4:0] captured_length0 = 0;
+    reg [4:0] captured_length1 = 0;
 
-    reg [4:0] captured_length0;
-    reg [4:0] captured_length1;
+    reg done_seen = 0;
 
     integer block_count = 0;
     integer timeout_count = 0;
@@ -40,24 +39,18 @@ module ascon_spi_top_tb;
     ascon_spi_top dut (
         .sys_clk(sys_clk),
         .reset(reset),
-
         .sclk(sclk),
         .cs_n(cs_n),
         .mosi(mosi),
         .miso(miso),
-
         .tx_data(tx_data),
-
         .ciphertext_block(ciphertext_block),
         .ciphertext_valid(ciphertext_valid),
         .ciphertext_length(ciphertext_length),
-
         .tag(tag),
-
         .busy(busy),
         .done(done),
         .packet_error(packet_error),
-
         .fifo_full(fifo_full),
         .overflow(overflow)
     );
@@ -65,6 +58,9 @@ module ascon_spi_top_tb;
     always #5 sys_clk = ~sys_clk;
 
     always @(posedge sys_clk) begin
+        if (done)
+            done_seen <= 1;
+
         if (ciphertext_valid) begin
             if (block_count == 0) begin
                 captured_block0 <= ciphertext_block;
@@ -85,10 +81,8 @@ module ascon_spi_top_tb;
             for (bit_index = 7; bit_index >= 0; bit_index = bit_index - 1) begin
                 mosi = data[bit_index];
                 #50;
-
                 sclk = 1;
                 #50;
-
                 sclk = 0;
                 #50;
             end
@@ -97,14 +91,8 @@ module ascon_spi_top_tb;
 
     initial begin
 
-        captured_block0 = 0;
-        captured_block1 = 0;
-        captured_length0 = 0;
-        captured_length1 = 0;
-
         #100;
         reset = 0;
-
         #100;
 
         cs_n = 0;
@@ -138,14 +126,14 @@ module ascon_spi_top_tb;
 
         $display("SPI PACKET TRANSMISSION COMPLETED");
 
-        while (!done && timeout_count < 50000) begin
+        while (!done_seen && timeout_count < 50000) begin
             @(posedge sys_clk);
             timeout_count = timeout_count + 1;
         end
 
         #20;
 
-        if (!done)
+        if (!done_seen)
             $fatal(1, "TIMEOUT: PACKET ENGINE DID NOT COMPLETE");
 
         if (packet_error)
