@@ -68,8 +68,6 @@ module ascon_command_parser #(
             plaintext_length <= 0;
             key <= 0;
             nonce <= 0;
-            ad_buffer <= 0;
-            plaintext_buffer <= 0;
             ad_high <= 0;
             byte_count <= 0;
             packet_valid <= 0;
@@ -179,8 +177,6 @@ module ascon_command_parser #(
 
                 READ_AD: begin
                     if (fifo_read) begin
-                        ad_buffer[byte_count*8 +: 8] <= fifo_data;
-
                         if (byte_count == ad_length - 1'b1) begin
                             byte_count <= 0;
 
@@ -197,8 +193,6 @@ module ascon_command_parser #(
 
                 READ_PT: begin
                     if (fifo_read) begin
-                        plaintext_buffer[byte_count*8 +: 8] <= fifo_data;
-
                         if (byte_count == plaintext_length - 1'b1) begin
                             byte_count <= 0;
                             state <= COMPLETE;
@@ -221,6 +215,20 @@ module ascon_command_parser #(
                 default: state <= WAIT_A5;
 
             endcase
+        end
+    end
+
+    // Data buffers: one byte-wide write enable per position, no reset.
+    integer j;
+
+    always @(posedge clk) begin
+        for (j = 0; j < MAX_DATA_BYTES; j = j + 1) begin
+            if (fifo_read && byte_count == j) begin
+                if (state == READ_AD)
+                    ad_buffer[j*8 +: 8] <= fifo_data;
+                if (state == READ_PT)
+                    plaintext_buffer[j*8 +: 8] <= fifo_data;
+            end
         end
     end
 
