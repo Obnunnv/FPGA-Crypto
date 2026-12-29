@@ -11,7 +11,6 @@ module ascon_spi_top_tb;
     reg mosi = 0;
 
     wire miso;
-    reg [7:0] tx_data = 0;
 
     wire [127:0] ciphertext_block;
     wire ciphertext_valid;
@@ -31,6 +30,9 @@ module ascon_spi_top_tb;
     reg [4:0] captured_length1 = 0;
 
     reg done_seen = 0;
+
+    reg [7:0] response [0:38];
+    reg [7:0] received_byte;
 
     integer block_count = 0;
     integer timeout_count = 0;
@@ -88,6 +90,26 @@ module ascon_spi_top_tb;
         end
     endtask
 
+    task transfer_byte;
+        input [7:0] data;
+        output [7:0] received;
+        integer bit_index;
+        begin
+            received = 0;
+
+            for (bit_index = 7; bit_index >= 0; bit_index = bit_index - 1) begin
+                mosi = data[bit_index];
+                #50;
+                sclk = 1;
+                #1;
+                received[bit_index] = miso;
+                #49;
+                sclk = 0;
+                #50;
+            end
+        end
+    endtask
+
     initial begin
 
         #100;
@@ -130,7 +152,7 @@ module ascon_spi_top_tb;
             timeout_count = timeout_count + 1;
         end
 
-        #20;
+        #100;
 
         if (!done_seen)
             $fatal(1, "TIMEOUT: PACKET ENGINE DID NOT COMPLETE");
@@ -159,11 +181,65 @@ module ascon_spi_top_tb;
         if (tag !== 128'h7915AB4188784520AACC107FF4A82EC5)
             $fatal(1, "AUTHENTICATION TAG MISMATCH: %h", tag);
 
+        $display("ENCRYPTION VERIFIED");
+        $display("Starting SPI response readback");
+
+        #200;
+
+        cs_n = 0;
+        #100;
+
+        for (i = 0; i < 39; i = i + 1) begin
+            transfer_byte(8'h00, received_byte);
+            response[i] = received_byte;
+        end
+
+        cs_n = 1;
+        mosi = 0;
+
+        if (response[0] !== 8'h5A)
+            $fatal(1, "RESPONSE START MARKER BYTE 0 INCORRECT: %h", response[0]);
+
+        if (response[1] !== 8'hA5)
+            $fatal(1, "RESPONSE START MARKER BYTE 1 INCORRECT: %h", response[1]);
+
+        if (response[2] !== 8'h00)
+            $fatal(1, "RESPONSE STATUS INCORRECT: %h", response[2]);
+
+        if (response[3] !== 8'h00 || response[4] !== 8'h12)
+            $fatal(1, "RESPONSE CIPHERTEXT LENGTH INCORRECT");
+
+        for (i = 0; i < 18; i = i + 1) begin
+            if (response[5+i] !==
+                ((i < 16) ? captured_block0[i*8 +: 8] :
+                            captured_block1[(i-16)*8 +: 8]))
+                $fatal(1, "CIPHERTEXT RESPONSE BYTE %0d INCORRECT: %h",
+                    i, response[5+i]);
+        end
+
+        if (response[23] !== 8'h79 ||
+            response[24] !== 8'h15 ||
+            response[25] !== 8'hAB ||
+            response[26] !== 8'h41 ||
+            response[27] !== 8'h88 ||
+            response[28] !== 8'h78 ||
+            response[29] !== 8'h45 ||
+            response[30] !== 8'h20 ||
+            response[31] !== 8'hAA ||
+            response[32] !== 8'hCC ||
+            response[33] !== 8'h10 ||
+            response[34] !== 8'h7F ||
+            response[35] !== 8'hF4 ||
+            response[36] !== 8'hA8 ||
+            response[37] !== 8'h2E ||
+            response[38] !== 8'hC5)
+            $fatal(1, "AUTHENTICATION TAG READBACK INCORRECT");
+
         $display("");
-        $display("SPI INTEGRATION TEST PASSED");
-        $display("Ciphertext block 0: %h", captured_block0);
-        $display("Ciphertext block 1: %h", captured_block1);
+        $display("SPI FULL ROUND-TRIP TEST PASSED");
+        $display("Ciphertext length: 18");
         $display("Authentication tag: %h", tag);
+        $display("Response bytes: 39");
         $display("FIFO overflow: %b", overflow);
         $display("");
 
