@@ -43,7 +43,6 @@ module ascon_spi_top_tb;
         .cs_n(cs_n),
         .mosi(mosi),
         .miso(miso),
-        .tx_data(tx_data),
         .ciphertext_block(ciphertext_block),
         .ciphertext_valid(ciphertext_valid),
         .ciphertext_length(ciphertext_length),
