@@ -1,45 +1,38 @@
-# Development Guide
+# Development guide
 
-## Toolchain and hardware
+## Toolchain and target
 
-- FPGA board: Digilent Basys 3
-- Host MCU: ESP32-WROOM-32
-- FPGA tool: AMD/Xilinx Vivado 2026.2
+- FPGA: Digilent Basys 3, Artix-7 `xc7a35tcpg236-1`
+- Host: ESP32-WROOM-32 SPI master
+- Vivado: 2026.2 recommended
 - Simulation: Vivado XSim
-- Project location used during development: `C:/Users/Obsinun/FPGA_Crypto/`
 
 ## Source organization
 
-- Synthesizable Verilog: `fpga/rtl`
-- Testbenches: `fpga/tb`
+- Synthesizable RTL: `fpga/rtl`
+- Testbenches: `fpga/sim/tb`
+- Constraints: `fpga/constraints/Basys3.xdc`
+- Hardware build: `fpga/vivado/build.tcl`
 
-## Development rules
+## Build and simulation
 
-1. Keep synthesizable RTL separate from testbenches.
-2. Run the relevant module testbench after changing an RTL block.
-3. Run the packet-engine integration test after changes affecting parsing, sequencing, or AEAD control.
-4. Do not treat successful synthesis as proof of functional correctness.
-5. Preserve the current SPI Mode 0 convention unless the protocol is deliberately changed.
-6. Keep key, nonce, and packet data stable for the duration required by the current interfaces.
+From PowerShell with Vivado in `PATH`:
 
-## Current verified packet-engine test
+```powershell
+vivado -mode batch -source fpga/vivado/build.tcl
+.\fpga\sim\run_xsim.ps1
+node fpga/sim/check_reference_vectors.js
+```
 
-The multi-block test uses:
-- Key bytes: `00` through `0F`
-- Nonce bytes: `10` through `1F`
-- Associated data: `30 31 32`
-- Plaintext: `20` through `31` (18 bytes)
+The build script targets `ascon_fpga_top`, runs synthesis, placement, routing, timing/DRC/utilization reports, and writes a bitstream to `build/vivado`. The simulation script compiles each testbench in isolation because several KAT benches reuse the same module name. Review test output for its explicit PASS/FAIL message; some older directed benches report failure in text instead of returning a failing simulator status.
 
-Expected ciphertext:
-`66D0D52BF401C6DC1C0AD4DACD1D94C4F3F1`
+## Protocol and wiring
 
-Expected tag:
-`7915AB4188784520AACC107FF4A82EC5`
+Connect JA1 to SCLK, JA2 to CS_N, JA3 to MOSI, JA4 to MISO, and JA7 to the host's `response_available` input. The host should wait for `response_available` high, clock the response in a new SPI transaction using Mode 0, then wait for the signal to return low before sending another request. Request and response formats are documented in `ARCHITECTURE.md`. The XDC constrains SCLK to a 10 MHz maximum.
 
-The testbench reports `MULTI-BLOCK TEST PASSED` and finishes at 1,385 ns in the recorded run.
+## Verification expectations
 
-## Next development task
-
-Create the Verilog top-level integration that connects the existing SPI receive bridge/FIFO to `ascon_packet_engine`. Then add an integration testbench that sends the packet over SPI rather than injecting bytes directly into the packet engine's FIFO interface.
-
-After receive-side integration, implement buffering and a defined SPI readback protocol for ciphertext, tag, status, and response length.
+1. Run the entire XSim suite after RTL changes.
+2. Run the Vivado build and review timing, DRC, and utilization reports.
+3. Do not treat a software reference or successful synthesis as proof of RTL function.
+4. Do not claim Basys 3 verification until the design has been programmed and exercised on the board with the ESP32.

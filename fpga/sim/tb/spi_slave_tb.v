@@ -3,6 +3,7 @@
 
 module spi_slave_tb;
 
+    reg reset;
     reg sclk;
     reg cs_n;
     reg mosi;
@@ -20,6 +21,7 @@ module spi_slave_tb;
     integer i;
 
     spi_slave uut (
+        .reset(reset),
         .sclk(sclk),
         .cs_n(cs_n),
         .mosi(mosi),
@@ -30,12 +32,15 @@ module spi_slave_tb;
     );
 
     initial begin
+        reset = 1;
         sclk = 0;
         cs_n = 1;
         mosi = 0;
         tx_data = 8'hA5;
 
         #20;
+        reset = 0;
+        #1;
         cs_n = 0;
         #5;
 

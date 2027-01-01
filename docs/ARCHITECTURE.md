@@ -1,52 +1,44 @@
-# ESP32 + FPGA Hardware Crypto
+# FPGA and ESP32 architecture
 
-## System goal
+## Hardware path
 
-Implement NIST SP 800-232 Ascon-AEAD128 on a Digilent Basys 3 FPGA, with an ESP32-WROOM-32 acting as the host over SPI.
+`ESP32 SPI master → SPI Mode 0 slave → async FIFO → packet parser → block sequencer → Ascon-AEAD128 → response buffer → SPI readback`
 
-## Current architecture
+The Basys 3 top is `ascon_fpga_top`. `sys_clk` is the board's 100 MHz oscillator. The ESP32 supplies `sclk`, `cs_n`, and `mosi`; the FPGA returns `miso`. `response_available` is a level output on JA7 and stays high until a response read transaction ends. Connect JA1–JA4 to SPI and JA7 to an ESP32 input. `reset` is active high on the center button.
 
-The digital packet-processing path is implemented and simulated:
+The input protocol is one complete SPI transaction per request:
 
-`FIFO input → Packet parser → Block sequencer → Ascon-AEAD128 engine → ciphertext + tag`
+| Field | Bytes | Encoding |
+|---|---:|---|
+| Marker | 2 | `A5 5A` |
+| Command | 1 | `01` encrypt |
+| AD length | 2 | Big endian, 0–256 |
+| Plaintext length | 2 | Big endian, 0–256 |
+| Key | 16 | Byte order as sent |
+| Nonce | 16 | Byte order as sent |
+| AD | variable | Byte order as sent |
+| Plaintext | variable | Byte order as sent |
 
-The SPI receive path has been implemented and tested separately:
+The response is read in a new SPI transaction after `response_available` rises:
 
-`SPI slave → SPI/FIFO bridge → asynchronous FIFO`
+| Field | Bytes | Meaning |
+|---|---:|---|
+| Marker | 2 | `5A A5` |
+| Status | 1 | `00` success; `01` packet/command error |
+| Ciphertext length | 2 | Big endian |
+| Ciphertext | length | Same byte order as plaintext |
+| Tag | 16 | Network/display byte order |
 
-The complete SPI-to-crypto connection is the next integration task. The response path from FPGA back to ESP32 is not yet integrated.
+The frame is full duplex, so the ESP32 clocks zero bytes while reading. The FPGA releases `response_available` when the read transaction ends. A new request should be sent only after consuming the previous response.
 
-## Main RTL blocks
+## Crypto datapath
 
-- `ascon_packet_engine.v`: integrates the command parser, block sequencer, and AEAD wrapper.
-- `ascon_command_parser.v`: recognizes the packet header and collects key, nonce, associated data, and plaintext.
-- `ascon_block_sequencer.v`: divides AD and plaintext into 128-bit blocks and handles final-block conventions.
-- `ascon_aead128.v`: sequences initialization, AD processing, encryption, and finalization.
-- `ascon_initialize.v`: initializes the 320-bit state and performs p12.
-- `ascon_associated_data.v`: absorbs AD using p8 and applies domain separation.
-- `ascon_encrypt.v`: encrypts plaintext blocks and produces ciphertext.
-- `ascon_finalize.v`: performs final key injection, p12, and tag generation.
-- `spi_slave.v`: SPI Mode 0 slave.
-- `async_fifo.v`: dual-clock FIFO.
-- `spi_fifo_bridge.v`: connects SPI reception to the FIFO.
+`ascon_packet_engine` joins the parser, sequencer, and `ascon_aead128`. The AEAD wrapper runs p12 initialization, p8 associated-data and plaintext absorption, and p12 finalization. State words are x0 through x4 from most significant to least significant in the packed 320-bit vector. Input key, nonce, AD, and plaintext bytes are mapped to the SP 800-232 little-endian word convention. The public key/nonce and tag byte strings use first-byte-at-most-significant-bit-vector positions, with word-local byte reversal at the crypto boundary.
 
-## Packet format
+The sequencer intentionally emits a final empty padded block after an exact 16-byte boundary, and for empty plaintext. That implements the standard's separate terminal padded block without emitting ciphertext for padding bytes.
 
-| Field | Size |
-|---|---:|
-| Start marker | 2 bytes (`A5 5A`) |
-| Command | 1 byte (`01` = encrypt) |
-| AD length | 2 bytes, big-endian |
-| Plaintext length | 2 bytes, big-endian |
-| Key | 16 bytes |
-| Nonce | 16 bytes |
-| Associated data | Variable |
-| Plaintext | Variable |
+## Clocks and reset
 
-The current parser and packet engine use this format. Confirm any future protocol changes in both RTL and firmware.
+The crypto and packet path runs on the 100 MHz system clock. SPI is an independent 10 MHz maximum input clock. The SPI byte receiver runs on SCLK rising edges and the FIFO write side runs on the following falling edge so the completed byte is stable before it is committed. FIFO pointers cross domains in Gray code through two marked synchronizer stages. The write-enable control is synchronized into the SPI clock domain. The FIFO and SPI slave accept active-high global reset; CS deassertion also clears per-transaction SPI state.
 
-## SPI convention
-
-SPI Mode 0: CPOL=0, CPHA=0. The ESP32 is master. The FPGA samples MOSI on rising SCLK edges and changes MISO on falling edges.
-
-The SPI receive bridge and FIFO have passed separate simulations. Their clock-domain and timing behavior still requires review during full integration.
+The XDC declares both clocks and marks the two domains asynchronous. The 10 MHz SPI maximum is an interface requirement for this constraint set; use a slower clock if the board wiring or host timing requires it.

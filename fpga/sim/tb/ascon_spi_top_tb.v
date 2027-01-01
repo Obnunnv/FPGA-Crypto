@@ -20,6 +20,7 @@ module ascon_spi_top_tb;
     wire busy;
     wire done;
     wire packet_error;
+    wire response_available;
     wire fifo_full;
     wire overflow;
 
@@ -52,6 +53,7 @@ module ascon_spi_top_tb;
         .busy(busy),
         .done(done),
         .packet_error(packet_error),
+        .response_available(response_available),
         .fifo_full(fifo_full),
         .overflow(overflow)
     );
@@ -100,10 +102,9 @@ module ascon_spi_top_tb;
             for (bit_index = 7; bit_index >= 0; bit_index = bit_index - 1) begin
                 mosi = data[bit_index];
                 #50;
-                sclk = 1;
-                #1;
                 received[bit_index] = miso;
-                #49;
+                sclk = 1;
+                #50;
                 sclk = 0;
                 #50;
             end
@@ -144,6 +145,7 @@ module ascon_spi_top_tb;
 
         cs_n = 1;
         mosi = 0;
+        repeat (4) @(posedge sys_clk);
 
         $display("SPI PACKET TRANSMISSION COMPLETED");
 
@@ -180,6 +182,9 @@ module ascon_spi_top_tb;
 
         if (tag !== 128'h7915AB4188784520AACC107FF4A82EC5)
             $fatal(1, "AUTHENTICATION TAG MISMATCH: %h", tag);
+
+        if (!response_available)
+            $fatal(1, "RESPONSE READY DID NOT ASSERT");
 
         $display("ENCRYPTION VERIFIED");
         $display("Starting SPI response readback");
@@ -234,6 +239,41 @@ module ascon_spi_top_tb;
             response[37] !== 8'h2E ||
             response[38] !== 8'hC5)
             $fatal(1, "AUTHENTICATION TAG READBACK INCORRECT");
+
+        if (response_available)
+            $fatal(1, "RESPONSE READY DID NOT CLEAR AFTER READBACK");
+
+        // An unsupported command must produce a readable status response.
+        #100;
+        cs_n = 0;
+        #100;
+        send_byte(8'hA5);
+        send_byte(8'h5A);
+        send_byte(8'h02);
+        cs_n = 1;
+        repeat (8) @(posedge sys_clk);
+
+        if (!response_available)
+            $fatal(1, "ERROR RESPONSE READY DID NOT ASSERT");
+
+        cs_n = 0;
+        #100;
+        for (i = 0; i < 21; i = i + 1) begin
+            transfer_byte(8'h00, received_byte);
+            response[i] = received_byte;
+        end
+        cs_n = 1;
+        repeat (4) @(posedge sys_clk);
+
+        if (response[0] !== 8'h5A || response[1] !== 8'hA5 ||
+            response[2] !== 8'h01 || response[3] !== 8'h00 ||
+            response[4] !== 8'h00)
+            $fatal(1, "ERROR RESPONSE HEADER/STATUS INCORRECT");
+        for (i = 5; i < 21; i = i + 1)
+            if (response[i] !== 8'h00)
+                $fatal(1, "ERROR RESPONSE TAG NOT ZEROED");
+        if (response_available)
+            $fatal(1, "ERROR RESPONSE READY DID NOT CLEAR AFTER READBACK");
 
         $display("");
         $display("SPI FULL ROUND-TRIP TEST PASSED");

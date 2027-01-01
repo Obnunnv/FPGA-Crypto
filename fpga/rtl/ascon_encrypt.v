@@ -116,7 +116,6 @@ module ascon_encrypt(
                         done <= 1'b0;
                         encrypt_state <= WAIT_BLOCK;
 
-                        $display("ENCRYPT INPUT STATE: %h", state_in);
                     end
                 end
 
@@ -140,13 +139,6 @@ module ascon_encrypt(
                                 state_reg[319:192] ^ rate_padded,
                                 state_reg[191:0]
                             };
-
-                            $display("PLAINTEXT LENGTH: %d", plaintext_length);
-                            $display("PADDED BLOCK:     %h", padded_block);
-                            $display("PRE-FINAL STATE:  %h", {
-                                state_reg[319:192] ^ rate_padded,
-                                state_reg[191:0]
-                            });
 
                             busy <= 1'b0;
                             done <= 1'b1;
