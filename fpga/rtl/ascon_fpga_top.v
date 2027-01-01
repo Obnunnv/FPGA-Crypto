@@ -5,7 +5,8 @@ module ascon_fpga_top(
     input wire sclk,
     input wire cs_n,
     input wire mosi,
-    output wire miso
+    output wire miso,
+    output wire response_available
 );
 
     wire [127:0] ciphertext_block;
@@ -35,6 +36,7 @@ module ascon_fpga_top(
         .busy(busy),
         .done(done),
         .packet_error(packet_error),
+        .response_available(response_available),
         .fifo_full(fifo_full),
         .overflow(overflow)
     );

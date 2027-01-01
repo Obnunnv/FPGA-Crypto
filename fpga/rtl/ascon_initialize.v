@@ -105,20 +105,11 @@ module ascon_initialize(
                 WAIT_DONE: begin
                     if (perm_done) begin
 
-                        $display("INITIAL STATE: %h", initial_state);
-                        $display("P12 OUTPUT:    %h", perm_state_out);
-
                         state_out <= {
                             perm_state_out[319:128],
                             perm_state_out[127:64] ^ key_le[127:64],
                             perm_state_out[63:0] ^ key_le[63:0]
                         };
-
-                        $display("INIT OUTPUT:   %h", {
-                            perm_state_out[319:128],
-                            perm_state_out[127:64] ^ key_le[127:64],
-                            perm_state_out[63:0] ^ key_le[63:0]
-                        });
 
                         busy <= 1'b0;
                         done <= 1'b1;

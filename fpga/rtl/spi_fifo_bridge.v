@@ -22,11 +22,27 @@ module spi_fifo_bridge(
     wire spi_rx_valid;
     wire fifo_wr_full;
     wire fifo_wr_clk;
+    (* ASYNC_REG = "TRUE" *) reg capture_sync1;
+    (* ASYNC_REG = "TRUE" *) reg capture_sync2;
 
     assign fifo_full = fifo_wr_full;
     assign fifo_wr_clk = ~sclk;
 
+    // capture_enable is generated in sys_clk and consumed in the SPI domain.
+    // Two SCLK stages keep the control stable before a complete received byte
+    // is committed on the following falling edge.
+    always @(posedge sclk or posedge reset) begin
+        if (reset) begin
+            capture_sync1 <= 1'b0;
+            capture_sync2 <= 1'b0;
+        end else begin
+            capture_sync1 <= capture_enable;
+            capture_sync2 <= capture_sync1;
+        end
+    end
+
     spi_slave spi (
+        .reset(reset),
         .sclk(sclk),
         .cs_n(cs_n),
         .mosi(mosi),
@@ -43,7 +59,7 @@ module spi_fifo_bridge(
     ) fifo (
         .reset(reset),
         .wr_clk(fifo_wr_clk),
-        .wr_en(spi_rx_valid && capture_enable && !fifo_wr_full),
+        .wr_en(spi_rx_valid && capture_sync2 && !fifo_wr_full),
         .wr_data(spi_rx_data),
         .full(fifo_wr_full),
         .rd_clk(sys_clk),
@@ -55,7 +71,7 @@ module spi_fifo_bridge(
     always @(negedge sclk or posedge reset) begin
         if (reset)
             overflow <= 0;
-        else if (spi_rx_valid && capture_enable && fifo_wr_full)
+        else if (spi_rx_valid && capture_sync2 && fifo_wr_full)
             overflow <= 1;
     end
 

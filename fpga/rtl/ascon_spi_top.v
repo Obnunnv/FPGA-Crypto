@@ -21,6 +21,7 @@ module ascon_spi_top #(
     output wire busy,
     output wire done,
     output wire packet_error,
+    output wire response_available,
 
     output wire fifo_full,
     output wire overflow
@@ -36,6 +37,7 @@ module ascon_spi_top #(
     reg [15:0] ciphertext_count;
     reg [15:0] response_length;
     reg [127:0] response_tag;
+    reg [7:0] response_status;
     reg response_ready;
 
     reg [1:0] cs_sync;
@@ -47,6 +49,7 @@ module ascon_spi_top #(
     integer i;
 
     assign tx_data = tx_data_reg;
+    assign response_available = response_ready;
 
     always @(*) begin
         tx_data_reg = 0;
@@ -57,7 +60,7 @@ module ascon_spi_top #(
             else if (tx_byte_index == 1)
                 tx_data_reg = 8'hA5;
             else if (tx_byte_index == 2)
-                tx_data_reg = 8'h00;
+                tx_data_reg = response_status;
             else if (tx_byte_index == 3)
                 tx_data_reg = response_length[15:8];
             else if (tx_byte_index == 4)
@@ -75,6 +78,7 @@ module ascon_spi_top #(
             ciphertext_count <= 0;
             response_length <= 0;
             response_tag <= 0;
+            response_status <= 0;
             response_ready <= 0;
             cs_sync <= 2'b11;
             cs_sync_d <= 1'b1;
@@ -87,6 +91,7 @@ module ascon_spi_top #(
                 ciphertext_count <= 0;
                 response_length <= 0;
                 response_tag <= 0;
+                response_status <= 0;
             end
 
             if (ciphertext_valid) begin
@@ -103,6 +108,12 @@ module ascon_spi_top #(
             if (done) begin
                 response_length <= ciphertext_count;
                 response_tag <= tag;
+                response_status <= 0;
+                response_ready <= 1;
+            end else if (packet_error) begin
+                response_length <= 0;
+                response_tag <= 0;
+                response_status <= 8'h01;
                 response_ready <= 1;
             end
         end

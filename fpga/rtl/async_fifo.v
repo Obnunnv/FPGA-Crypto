@@ -26,10 +26,10 @@ module async_fifo #(
     reg [ADDR_WIDTH:0] rd_bin;
     reg [ADDR_WIDTH:0] rd_gray;
 
-    reg [ADDR_WIDTH:0] rd_gray_sync1;
-    reg [ADDR_WIDTH:0] rd_gray_sync2;
-    reg [ADDR_WIDTH:0] wr_gray_sync1;
-    reg [ADDR_WIDTH:0] wr_gray_sync2;
+    (* ASYNC_REG = "TRUE" *) reg [ADDR_WIDTH:0] rd_gray_sync1;
+    (* ASYNC_REG = "TRUE" *) reg [ADDR_WIDTH:0] rd_gray_sync2;
+    (* ASYNC_REG = "TRUE" *) reg [ADDR_WIDTH:0] wr_gray_sync1;
+    (* ASYNC_REG = "TRUE" *) reg [ADDR_WIDTH:0] wr_gray_sync2;
 
     wire [ADDR_WIDTH:0] wr_bin_next;
     wire [ADDR_WIDTH:0] wr_gray_next;
